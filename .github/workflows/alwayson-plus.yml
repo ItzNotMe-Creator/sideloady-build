@@ -1,0 +1,91 @@
+name: AlwaysOn+ iOS
+
+on:
+  push:
+    branches: [alwayson-plus]
+    tags: ['alwaysonplus-v*']
+  pull_request:
+    paths: ['AlwaysOnPlus/**', '.github/workflows/alwayson-plus.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: AlwaysOnPlus
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_26.3.app/Contents/Developer
+          xcodebuild -version
+      - name: Generate project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild -list -project AlwaysOnPlus.xcodeproj
+      - name: Test compatibility and snapshot handling
+        run: swift test --package-path Core
+      - name: Build unsigned iPhoneOS application
+        run: |
+          xcodebuild -project AlwaysOnPlus.xcodeproj -scheme AlwaysOnPlus \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package and validate IPA
+        run: |
+          python3 scripts/package_ipa.py build/AlwaysOnPlus.ipa --app build/Build/Products/Release-iphoneos/AlwaysOnPlus.app
+          python3 scripts/package_ipa.py build/AlwaysOnPlus.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlwaysOnPlus-iOS
+          path: AlwaysOnPlus/build/AlwaysOnPlus.ipa
+          if-no-files-found: error
+      - name: Simulator launch smoke test
+        timeout-minutes: 12
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              for item in devices[runtime]:
+                  if item["name"].startswith("iPhone"):
+                      print(item["udid"])
+                      sys.exit(0)
+          sys.exit("No available iPhone simulator")
+          ')
+          xcrun simctl boot "$device"
+          xcodebuild -project AlwaysOnPlus.xcodeproj -scheme AlwaysOnPlus \
+            -configuration Debug -destination "id=$device" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/AlwaysOnPlus.app
+          xcrun simctl launch "$device" org.alwaysonplus.diagnostics
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/alwaysonplus-v')
+    needs: ios
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: AlwaysOnPlus-iOS
+      - name: Publish diagnostics prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" AlwaysOnPlus.ipa --clobber
+          else
+            gh release create "$TAG" AlwaysOnPlus.ipa --verify-tag --prerelease \
+              --title "AlwaysOn+ diagnostics ${TAG#alwaysonplus-v}" \
+              --notes "Unsigned iOS diagnostics app for Sideloadly. Native AOD activation is unavailable."
+          fi
