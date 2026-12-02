@@ -2,3 +2,7 @@
 .build/
 AlwaysOnPlus/AlwaysOnPlus.xcodeproj/
 AlwaysOnPlus/build/
+__pycache__/
+AlwaysOnPlus/Windows/build/
+AlwaysOnPlus/Windows/dist/
+AlwaysOnPlus/Windows/*.spec

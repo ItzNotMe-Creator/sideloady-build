@@ -152,7 +152,7 @@ private struct Dashboard: View {
                 Label("System writes blocked", systemImage: "lock")
                 Text("This device and build have no verified configuration write path in AlwaysOn+. Applying and restoring system display settings are unavailable.")
             }
-            Link("Apple’s Always-On Display guide", destination: URL(string: "https://support.apple.com/guide/iphone/keep-the-iphone-display-on-longer-iph7117338a8/ios")!)
+            Link("Apple’s Always-On Display guide", destination: URL(string: "https://support.apple.com/en-ie/guide/iphone/iph7117338a8/ios")!)
         }
         .navigationTitle("Display")
     }
@@ -243,6 +243,7 @@ private struct Dashboard: View {
             Section("Backup and recovery") {
                 Text("Manage imported snapshots on the Configuration tab. For whole-device backup and restore, use Apple Devices on Windows.")
                 Link("Apple backup and restore instructions", destination: URL(string: "https://support.apple.com/en-us/108967")!)
+                Link("Restore an Apple Devices backup", destination: URL(string: "https://support.apple.com/en-us/118105")!)
             }
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development")

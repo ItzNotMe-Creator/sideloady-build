@@ -66,9 +66,43 @@ jobs:
           xcrun simctl install "$device" build/Build/Products/Debug-iphonesimulator/AlwaysOnPlus.app
           xcrun simctl launch "$device" org.alwaysonplus.diagnostics
 
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: AlwaysOnPlus/Windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Test backup inspection
+        run: python -m unittest -v
+      - name: Build Windows executable
+        run: |
+          python -m pip install pyinstaller==6.21.0
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name AlwaysOnPlus-Windows --add-data "../LICENSE:." main.py
+      - name: Smoke test executable
+        shell: pwsh
+        run: |
+          $process = Start-Process ./dist/AlwaysOnPlus-Windows.exe -PassThru
+          try {
+            Start-Sleep -Seconds 10
+            if ($process.HasExited) { throw "Windows app exited during startup." }
+          } finally {
+            if (!$process.HasExited) { taskkill.exe /PID $process.Id /T /F }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlwaysOnPlus-Windows
+          path: AlwaysOnPlus/Windows/dist/AlwaysOnPlus-Windows.exe
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/alwaysonplus-v')
-    needs: ios
+    needs: [ios, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -76,6 +110,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: AlwaysOnPlus-iOS
+      - uses: actions/download-artifact@v4
+        with:
+          name: AlwaysOnPlus-Windows
       - name: Publish diagnostics prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -83,9 +120,9 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" AlwaysOnPlus.ipa --clobber
+            gh release upload "$TAG" AlwaysOnPlus.ipa AlwaysOnPlus-Windows.exe --clobber
           else
-            gh release create "$TAG" AlwaysOnPlus.ipa --verify-tag --prerelease \
+            gh release create "$TAG" AlwaysOnPlus.ipa AlwaysOnPlus-Windows.exe --verify-tag --prerelease \
               --title "AlwaysOn+ diagnostics ${TAG#alwaysonplus-v}" \
               --notes "Unsigned iOS diagnostics app for Sideloadly. Native AOD activation is unavailable."
           fi

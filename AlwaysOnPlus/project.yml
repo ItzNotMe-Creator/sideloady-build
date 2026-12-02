@@ -12,12 +12,16 @@ targets:
   AlwaysOnPlus:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - App
+      - path: LICENSE
+        buildPhase: resources
     dependencies:
       - package: AlwaysOnCore
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.alwaysonplus.diagnostics
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "0.1.0"
         CURRENT_PROJECT_VERSION: "1"
         INFOPLIST_KEY_CFBundleDisplayName: AlwaysOn+
